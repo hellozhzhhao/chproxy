@@ -394,6 +394,74 @@ func TestDecorateRequest(t *testing.T) {
 	}
 }
 
+func TestDecorateRequestAllowsProjectCHSettings(t *testing.T) {
+	projectSettings := []string{
+		"async_insert",
+		"wait_for_async_insert",
+		"async_insert_busy_timeout_ms",
+		"async_insert_max_data_size",
+		"async_insert_max_query_number",
+		"async_insert_use_adaptive_busy_timeout",
+		"final",
+		"do_not_merge_across_partitions_select_final",
+		"optimize_move_to_prewhere_if_final",
+		"join_use_nulls",
+		"optimize_aggregation_in_order",
+		"ignore_data_skipping_indices",
+		"query_plan_enable_optimizations",
+		"enable_analyzer",
+		"max_threads",
+		"max_insert_threads",
+		"min_insert_block_size_bytes",
+		"min_insert_block_size_rows",
+		"max_execution_time",
+		"max_block_size",
+		"max_bytes_before_external_sort",
+		"max_bytes_before_external_group_by",
+		"max_bytes_ratio_before_external_group_by",
+		"max_bytes_ratio_before_external_sort",
+		"max_bytes_in_join",
+		"max_temporary_data_on_disk_size_for_query",
+		"group_by_two_level_threshold_bytes",
+		"join_algorithm",
+		"grace_hash_join_initial_buckets",
+		"mutations_sync",
+		"lightweight_deletes_sync",
+		"max_partition_size_to_drop",
+		"distributed_ddl_task_timeout",
+		"allow_asynchronous_read_from_io_pool_for_merge_tree",
+	}
+
+	values := url.Values{}
+	values.Set("query", "SELECT 1")
+	for _, name := range projectSettings {
+		values.Set(name, "1")
+	}
+	values.Set("not_allowed_setting", "1")
+
+	req, err := http.NewRequest("GET", "http://127.0.0.1?"+values.Encode(), nil)
+	if err != nil {
+		t.Fatalf("unexpected error while creating request: %s", err)
+	}
+	s := &scope{
+		id:          newScopeID(),
+		clusterUser: &clusterUser{},
+		user:        &user{},
+		host:        topology.NewNode(&url.URL{Host: "127.0.0.1"}, nil, "", ""),
+	}
+	req, _ = s.decorateRequest(req)
+
+	got := req.URL.Query()
+	for _, name := range projectSettings {
+		if got.Get(name) != "1" {
+			t.Errorf("expected allowed param %q to be proxied, got %#v", name, got.Encode())
+		}
+	}
+	if got.Has("not_allowed_setting") {
+		t.Errorf("expected non-whitelisted param to be stripped, got %#v", got.Encode())
+	}
+}
+
 func TestGetHostSticky(t *testing.T) {
 	exceptedSessionHostMap := map[string]string{
 		"0": "127.0.0.22",
